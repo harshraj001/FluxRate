@@ -43,6 +43,8 @@ proguard/
 # Keystore files
 *.jks
 *.keystore
+*.p12
+keystore.properties
 
 # External native build folder
 .externalNativeBuild/
