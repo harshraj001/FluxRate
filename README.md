@@ -79,9 +79,15 @@ app/src/main/java/com/oss/fluxrate/
 # Debug build
 ./gradlew assembleDebug
 
-# Release build (requires signing config)
+# Release build (signed only if signing details are set, see below)
 ./gradlew assembleRelease
 ```
+
+### Release signing
+
+Debug builds need no setup. To sign a release build, copy `keystore.properties.example` to `keystore.properties` and fill in your own keystore path, alias and passwords. That file is ignored by Git, so it stays on your machine.
+
+You can also set these environment variables, for example in CI: `FLUXRATE_STORE_FILE`, `FLUXRATE_STORE_PASSWORD`, `FLUXRATE_KEY_ALIAS` and `FLUXRATE_KEY_PASSWORD`. Without either, the release APK is built unsigned.
 
 ## License
 

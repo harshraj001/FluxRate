@@ -1,8 +1,29 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
+
+// Release signing details come from keystore.properties (ignored by Git) or from
+// environment variables. See keystore.properties.example.
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun signingValue(property: String, variable: String): String? =
+    keystoreProperties.getProperty(property)?.takeIf { it.isNotBlank() }
+        ?: providers.environmentVariable(variable).orNull?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = signingValue("storeFile", "FLUXRATE_STORE_FILE")
+val releaseStorePassword = signingValue("storePassword", "FLUXRATE_STORE_PASSWORD")
+val releaseKeyAlias = signingValue("keyAlias", "FLUXRATE_KEY_ALIAS")
+val releaseKeyPassword = signingValue("keyPassword", "FLUXRATE_KEY_PASSWORD")
+val hasReleaseSigning = listOf(
+    releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword
+).all { it != null }
 
 android {
     namespace = "com.oss.fluxrate"
@@ -21,11 +42,13 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            storeFile = file("fluxrate-release.jks")
-            storePassword = "fluxrate123"
-            keyAlias = "fluxrate"
-            keyPassword = "fluxrate123"
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
@@ -37,7 +60,8 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("release")
+            // Without signing details the release build still works, but is unsigned.
+            signingConfig = signingConfigs.findByName("release")
         }
     }
     compileOptions {
