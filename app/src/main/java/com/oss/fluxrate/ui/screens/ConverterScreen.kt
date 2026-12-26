@@ -1,5 +1,6 @@
 package com.oss.fluxrate.ui.screens
 
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -10,41 +11,47 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.sp
 import com.oss.fluxrate.data.repository.RateItem
+import com.oss.fluxrate.data.repository.RateSource
+import com.oss.fluxrate.data.repository.RateStatus
 import com.oss.fluxrate.data.repository.RateType
+import com.oss.fluxrate.domain.calculateConversion
+import com.oss.fluxrate.domain.formatTyped
+import com.oss.fluxrate.domain.typeKey
 import com.oss.fluxrate.ui.theme.*
 import com.oss.fluxrate.ui.util.FlagMapper
-import java.text.DecimalFormat
-import java.text.DecimalFormatSymbols
-import android.content.res.Configuration
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.foundation.Image
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import java.text.ParseException
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,14 +92,17 @@ fun ConverterScreen(
         ) {
             Text(
                 text = "FluxRate",
-                fontFamily = AfterRegular,
+                fontFamily = Michroma,
                 fontSize = titleSize,
                 color = MaterialTheme.colorScheme.onBackground
             )
             
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Settings Button
-                IconButton(onClick = { showSettings = true }) {
+                IconButton(
+                    onClick = { showSettings = true },
+                    modifier = Modifier.semantics { contentDescription = "Settings" }
+                ) {
                     Text(
                         text = "⚙",
                         color = MaterialTheme.colorScheme.onBackground,
@@ -122,6 +132,8 @@ fun ConverterScreen(
             }
         }
 
+        RateStatusLine(uiState.status)
+
         val spacerHeight = if (isLandscape) (screenHeightDp * 0.03f).dp else (screenHeightDp * 0.04f).dp
         Spacer(modifier = Modifier.height(spacerHeight))
 
@@ -147,7 +159,7 @@ fun ConverterScreen(
                         isLandscape = isLandscape,
                         modifier = Modifier.fillMaxSize(),
                         onKeyPress = { key ->
-                            handleNumpadPress(key, uiState.inputAmount, onInputChanged)
+                            onInputChanged(typeKey(uiState.inputAmount, key))
                         }
                     )
                 }
@@ -165,23 +177,32 @@ fun ConverterScreen(
             Numpad(
                 modifier = Modifier.weight(1.3f).fillMaxWidth(),
                 onKeyPress = { key ->
-                    handleNumpadPress(key, uiState.inputAmount, onInputChanged)
+                    onInputChanged(typeKey(uiState.inputAmount, key))
                 }
             )
         }
     }
 }
 
-private fun handleNumpadPress(key: String, currentAmount: String, onInputChanged: (String) -> Unit) {
-    if (key == "DEL") {
-        if (currentAmount.isNotEmpty()) {
-            val newStr = currentAmount.dropLast(1)
-            onInputChanged(newStr.ifEmpty { "0" })
-        }
-    } else {
-        val current = if (currentAmount == "0" && key != ".") "" else currentAmount
-        onInputChanged(current + key)
-    }
+/** Says how old the rates are, so that nobody trusts old or made-up numbers. */
+@Composable
+private fun RateStatusLine(status: RateStatus) {
+    val day = status.date?.let(::readableDate)
+    Text(
+        text = when (status.source) {
+            RateSource.LIVE -> if (day == null) "Latest rates" else "Rates of $day"
+            RateSource.SAVED -> if (day == null) "Saved rates, may be old" else "Saved rates of $day"
+            RateSource.EXAMPLE -> "Example rates, not real. Go online and press Sync."
+        },
+        style = Typography.labelSmall,
+        color = if (status.source == RateSource.EXAMPLE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+private fun readableDate(date: String): String? = try {
+    SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(date)?.let { SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(it) }
+} catch (_: ParseException) {
+    null
 }
 
 @Composable
@@ -203,7 +224,7 @@ private fun ConversionArea(
             // FROM Block
             CurrencyBlock(
                 rateItem = uiState.fromCurrency,
-                amount = formatWithCommas(uiState.inputAmount, uiState.numberFormat),
+                amount = formatTyped(uiState.inputAmount, uiState.numberFormat),
                 isOutput = false,
                 isLandscape = isLandscape,
                 metalWeightUnit = uiState.metalWeightUnit,
@@ -245,7 +266,8 @@ private fun ConversionArea(
                 .size(48.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .background(MaterialTheme.colorScheme.background)
-                .clickable {
+                .semantics { contentDescription = "Swap the two currencies" }
+                .clickable(role = Role.Button) {
                     swapRotation += 180f
                     onSwap()
                 },
@@ -329,58 +351,6 @@ fun SyncButton(isSyncing: Boolean, error: String?, onClick: () -> Unit) {
             modifier = Modifier.width(54.dp)
         )
     }
-}
-
-fun formatWithCommas(raw: String, numberFormat: NumberFormat = NumberFormat.INTERNATIONAL): String {
-    if (raw.isEmpty()) return "0"
-    val parts = raw.split(".")
-    val intPart = parts[0]
-    val formatted = when (numberFormat) {
-        NumberFormat.INDIAN -> formatIndian(intPart)
-        NumberFormat.INTERNATIONAL -> intPart.reversed().chunked(3).joinToString(",").reversed()
-    }
-    return if (parts.size > 1) "$formatted.${parts[1]}" else formatted
-}
-
-private fun formatIndian(intPart: String): String {
-    if (intPart.length <= 3) return intPart
-    val last3 = intPart.takeLast(3)
-    val rest = intPart.dropLast(3)
-    val grouped = rest.reversed().chunked(2).joinToString(",").reversed()
-    return "$grouped,$last3"
-}
-
-fun calculateConversion(
-    amount: String,
-    from: RateItem?,
-    to: RateItem?,
-    metalWeightUnit: MetalWeightUnit = MetalWeightUnit.OUNCE,
-    numberFormat: NumberFormat = NumberFormat.INTERNATIONAL
-): String {
-    if (amount.isBlank() || from == null || to == null) return "0.00"
-    val valDouble = amount.toDoubleOrNull() ?: 0.0
-    var valInUsd = valDouble * from.rateToUsd
-    var valInTarget = valInUsd / to.rateToUsd
-
-    // Apply metal weight conversion if either currency is a metal
-    if (from.type == RateType.METAL && metalWeightUnit != MetalWeightUnit.OUNCE) {
-        // User is converting FROM metal: input is in user's chosen unit
-        // API rate is per troy oz, so convert input to troy oz first
-        valInUsd = (valDouble / metalWeightUnit.conversionFromOz) * from.rateToUsd
-        valInTarget = valInUsd / to.rateToUsd
-    } else if (to.type == RateType.METAL && metalWeightUnit != MetalWeightUnit.OUNCE) {
-        // User is converting TO metal: output should be in user's chosen unit
-        valInTarget = valInTarget * metalWeightUnit.conversionFromOz
-    }
-
-    // Format with number format preference
-    val symbols = DecimalFormatSymbols(java.util.Locale.US)
-    val pattern = when (numberFormat) {
-        NumberFormat.INDIAN -> "##,##,##0.####"
-        NumberFormat.INTERNATIONAL -> "#,##0.####"
-    }
-    val df = DecimalFormat(pattern, symbols)
-    return df.format(valInTarget)
 }
 
 @Composable
@@ -579,7 +549,8 @@ fun NumpadKey(key: String, isLandscape: Boolean, modifier: Modifier = Modifier, 
         modifier = modifier
             .clip(RoundedCornerShape(if (isLandscape) 16.dp else 20.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onClick),
+            .then(if (isAction) Modifier.semantics { contentDescription = "Delete the last digit" } else Modifier)
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         val keyHeight = this.maxHeight.value

@@ -132,7 +132,7 @@ fun SplashScreen(onSplashFinished: () -> Unit) {
             // App Name
             Text(
                 text = "FluxRate",
-                fontFamily = AfterRegular,
+                fontFamily = Michroma,
                 fontWeight = FontWeight.Bold,
                 fontSize = 36.sp,
                 letterSpacing = 6.sp,

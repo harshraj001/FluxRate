@@ -24,13 +24,13 @@
 
 ## Features
 
-- **Real-time exchange rates** from [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) with automatic CDN fallback
-- **Offline mode** — rates are cached locally via SharedPreferences so the app works without internet
+- **Exchange rates, new every day,** from [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) with automatic CDN fallback
+- **Offline mode** — the last rates stay on the phone, and the screen always says which day they are from
 - **Custom numpad** — purpose-built calculator-style input (no system keyboard)
 - **Currency search** — quickly filter through 160+ currencies with type badges (Fiat / Crypto / Metal)
 - **Swap currencies** — one-tap swap with smooth rotation animation
 - **Metal weight units** — convert precious metals in Troy oz, Grams, or Kilograms
-- **Number formatting** — International or Indian (lakhs/crores) number system
+- **Number formatting** — International or Indian (lakhs/crores) number system, and tiny amounts are never rounded to zero
 - **Theme support** — System / Light / Dark with neon brutalism aesthetic
 - **Responsive layout** — adapts to any screen size using dynamic `BoxWithConstraints` sizing
 - **Splash screen** — animated brand intro with smooth crossfade transition
@@ -62,9 +62,9 @@ The app fetches USD-based rates and currency names, then computes cross-rates on
 ```
 app/src/main/java/com/oss/fluxrate/
 ├── data/
-│   ├── model/          # API response models (Moshi)
 │   ├── network/        # Retrofit API interfaces & NetworkModule
 │   └── repository/     # RateRepository (fetch, cache, fallback)
+├── domain/             # The maths: converting, rounding, typing (unit tested)
 ├── ui/
 │   ├── screens/        # ConverterScreen, CurrencySelector, Settings, Splash
 │   ├── theme/          # Colors, Typography, Theme
@@ -78,6 +78,9 @@ app/src/main/java/com/oss/fluxrate/
 ```bash
 # Debug build
 ./gradlew assembleDebug
+
+# Tests
+./gradlew testDebugUnitTest
 
 # Release build (signed only if signing details are set, see below)
 ./gradlew assembleRelease
