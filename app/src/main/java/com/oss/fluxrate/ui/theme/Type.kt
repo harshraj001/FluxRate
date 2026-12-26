@@ -13,8 +13,8 @@ val SpaceGrotesk = FontFamily(
     Font(R.font.space_grotesk_bold, FontWeight.Bold)
 )
 
-val AfterRegular = FontFamily(
-    Font(R.font.after_regular, FontWeight.Normal)
+val Michroma = FontFamily(
+    Font(R.font.michroma, FontWeight.Normal)
 )
 
 val Typography = Typography(

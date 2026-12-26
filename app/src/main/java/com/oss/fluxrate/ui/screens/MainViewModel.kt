@@ -4,6 +4,8 @@ import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.oss.fluxrate.data.repository.RateItem
+import com.oss.fluxrate.data.repository.RateSource
+import com.oss.fluxrate.data.repository.RateStatus
 import com.oss.fluxrate.data.repository.RateRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +28,7 @@ data class ConverterUiState(
     val rates: List<RateItem> = emptyList(),
     val isLoading: Boolean = false,
     val error: String? = null,
+    val status: RateStatus = RateStatus(RateSource.EXAMPLE),
     val fromCurrency: RateItem? = null,
     val toCurrency: RateItem? = null,
     val inputAmount: String = "1",
@@ -92,6 +95,11 @@ class MainViewModel(
                 }
             }
             launch {
+                repository.status.collect { status ->
+                    _uiState.update { it.copy(status = status) }
+                }
+            }
+            launch {
                 repository.isLoading.collect { loading ->
                     _uiState.update { it.copy(isLoading = loading) }
                 }
@@ -109,9 +117,7 @@ class MainViewModel(
     }
 
     fun onInputAmountChanged(amount: String) {
-        var cleaned = amount
-        if (cleaned.count { it == '.' } > 1) return
-        _uiState.update { it.copy(inputAmount = cleaned) }
+        _uiState.update { it.copy(inputAmount = amount) }
     }
 
     fun onSwapCurrencies() {

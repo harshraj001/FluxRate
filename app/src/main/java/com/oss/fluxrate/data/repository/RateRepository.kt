@@ -3,10 +3,13 @@ package com.oss.fluxrate.data.repository
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import com.oss.fluxrate.domain.rateTypeOf
 import com.oss.fluxrate.data.network.ExchangeApi
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +24,12 @@ data class RateItem(
 )
 
 enum class RateType { FIAT, CRYPTO, METAL }
+
+/** Where the rates on screen come from: just fetched, kept from last time, or made up. */
+enum class RateSource { LIVE, SAVED, EXAMPLE }
+
+/** [date] is the day of the rates, as the feed writes it: 2026-12-27. */
+data class RateStatus(val source: RateSource, val date: String? = null)
 
 class RateRepository(
     private val primaryApi: ExchangeApi,
@@ -38,6 +47,9 @@ class RateRepository(
     private val _rates = MutableStateFlow<List<RateItem>>(emptyList())
     val rates: StateFlow<List<RateItem>> = _rates.asStateFlow()
 
+    private val _status = MutableStateFlow(RateStatus(RateSource.EXAMPLE))
+    val status: StateFlow<RateStatus> = _status.asStateFlow()
+
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
@@ -45,33 +57,7 @@ class RateRepository(
     val error: StateFlow<String?> = _error.asStateFlow()
 
     companion object {
-        // Known crypto currency codes (to differentiate from fiat in UI)
-        private val CRYPTO_CODES = setOf(
-            "btc", "eth", "bnb", "sol", "xrp", "doge", "ada", "avax", "dot",
-            "link", "matic", "shib", "ltc", "uni", "atom", "xlm", "near",
-            "apt", "fil", "arb", "op", "sui", "trx", "ton", "pepe",
-            "aave", "algo", "ape", "ar", "axs", "cake", "comp", "crv",
-            "ens", "etc", "ftm", "gala", "grt", "hbar", "icp", "imx",
-            "inj", "jasmy", "kcs", "ldo", "lrc", "mana", "mkr", "neo",
-            "qnt", "ren", "rndr", "rose", "rune", "sand", "snx", "stx",
-            "theta", "vet", "xtz", "zec", "zil", "1inch", "agix", "akt",
-            "amp", "bch", "bsv", "celo", "cfx", "chz", "dash", "dcr",
-            "egld", "enj", "eos", "fxs", "gmx", "gt", "hot", "ht",
-            "icx", "iotx", "kava", "kda", "ksm", "mina", "nexo", "okb",
-            "one", "ont", "osmo", "paxg", "pendle", "qtum", "rvn", "sxp",
-            "tfuel", "waves", "woo", "xdc", "xem", "xmr", "yfi", "zrx",
-            "xbt", "xch", "xaut", "xcg", "xec"
-        )
-
-        // Precious metal codes (verified from API)
-        private val METAL_CODES = setOf(
-            "xau", // Gold
-            "xag", // Silver
-            "xpt", // Platinum
-            "xpd"  // Palladium
-        )
-
-        // Hardcoded fallback so app is NEVER empty
+        // So that the app shows something the very first time, without a connection. These are not real rates and the screen says so.
         private val FALLBACK_RATES = listOf(
             RateItem("USD", "US Dollar", RateType.FIAT, 1.0),
             RateItem("EUR", "Euro", RateType.FIAT, 1.0 / 0.85),
@@ -93,77 +79,71 @@ class RateRepository(
     }
 
     init {
-        val cachedJson = prefs.getString("cached_rates", null)
-        if (cachedJson != null) {
-            try {
-                val cachedList = adapter.fromJson(cachedJson)
-                if (!cachedList.isNullOrEmpty()) {
-                    _rates.value = cachedList
-                } else {
-                    _rates.value = FALLBACK_RATES
-                }
-            } catch (e: Exception) {
-                Log.e("RateRepository", "Failed to parse cached rates", e)
-                _rates.value = FALLBACK_RATES
-            }
-        } else {
+        val saved = try {
+            prefs.getString("cached_rates", null)?.let(adapter::fromJson)
+        } catch (e: Exception) {
+            Log.e("RateRepository", "Failed to parse cached rates", e)
+            null
+        }
+        if (saved.isNullOrEmpty()) {
             _rates.value = FALLBACK_RATES
+        } else {
+            _rates.value = saved
+            _status.value = RateStatus(RateSource.SAVED, prefs.getString("cached_date", null))
         }
     }
 
-    suspend fun fetchAllRates() {
-        withContext(Dispatchers.IO) {
-            _isLoading.value = true
-            _error.value = null
+    /** Names are nice to have. Without them the rates are still good, so this never fails. */
+    private suspend fun names(api: ExchangeApi): Map<String, String> = try {
+        api.getCurrencyNames().also { prefs.edit().putString("cached_names", mapAdapter.toJson(it)).apply() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("RateRepository", "No names, using the saved ones", e)
+        try {
+            prefs.getString("cached_names", null)?.let(mapAdapter::fromJson)
+        } catch (_: Exception) {
+            null
+        }.orEmpty()
+    }
 
-            try {
-                // Try primary API first, fallback on failure
-                val (ratesMap, namesMap) = try {
-                    val rates = primaryApi.getRates()
-                    val names = primaryApi.getCurrencyNames()
-                    Pair(rates.usd, names)
-                } catch (e: Exception) {
-                    Log.w("RateRepository", "Primary API failed, trying fallback", e)
-                    val rates = fallbackApi.getRates()
-                    val names = fallbackApi.getCurrencyNames()
-                    Pair(rates.usd, names)
-                }
-
-                // Also cache the names for offline use
-                try {
-                    prefs.edit().putString("cached_names", mapAdapter.toJson(namesMap)).apply()
-                } catch (_: Exception) {}
-
-                val items = mutableListOf<RateItem>()
-                // Add USD as base (rate = 1.0)
-                items.add(RateItem("USD", namesMap["usd"] ?: "US Dollar", RateType.FIAT, 1.0))
-
-                ratesMap.forEach { (code, rate) ->
-                    if (rate <= 0) return@forEach
-                    if (code == "usd") return@forEach // skip duplicate base
-                    val name = namesMap[code] ?: code.uppercase()
-                    val type = if (code in CRYPTO_CODES) RateType.CRYPTO 
-                               else if (code in METAL_CODES) RateType.METAL 
-                               else RateType.FIAT
-                    items.add(
-                        RateItem(
-                            code = code.uppercase(),
-                            name = name,
-                            type = type,
-                            rateToUsd = 1.0 / rate // rate = units per 1 USD, so rateToUsd = 1/rate
-                        )
-                    )
-                }
-
-                val sorted = items.sortedBy { it.code }
-                _rates.value = sorted
-                prefs.edit().putString("cached_rates", adapter.toJson(sorted)).apply()
-
+    suspend fun fetchAllRates() = withContext(Dispatchers.IO) {
+        _isLoading.value = true
+        _error.value = null
+        try {
+            var api = primaryApi
+            val response = try {
+                api.getRates()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                Log.e("RateRepository", "All APIs failed", e)
-                _error.value = "Failed to fetch rates: ${e.message}"
+                Log.w("RateRepository", "Primary API failed, trying fallback", e)
+                api = fallbackApi
+                api.getRates()
             }
+            val names = names(api)
 
+            val items = buildList {
+                add(RateItem("USD", names["usd"] ?: "US Dollar", RateType.FIAT, 1.0))
+                response.usd.forEach { (code, rate) ->
+                    // rate = units for one dollar
+                    if (code != "usd" && rate > 0 && rate.isFinite()) {
+                        val name = names[code]?.takeIf { it.isNotBlank() } ?: code.uppercase()
+                        add(RateItem(code.uppercase(), name, rateTypeOf(code), 1.0 / rate))
+                    }
+                }
+            }.sortedBy { it.code }
+            if (items.size < 2) throw IOException("The answer had no rates")
+
+            _rates.value = items
+            _status.value = RateStatus(RateSource.LIVE, response.date)
+            prefs.edit().putString("cached_rates", adapter.toJson(items)).putString("cached_date", response.date).apply()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("RateRepository", "All APIs failed", e)
+            _error.value = "Could not get new rates"
+        } finally {
             _isLoading.value = false
         }
     }
