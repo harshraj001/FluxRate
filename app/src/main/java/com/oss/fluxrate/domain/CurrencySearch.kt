@@ -14,6 +14,9 @@ data class Found(val rate: RateItem, val country: String? = null)
 /** The order of the groups in the picker: what most people look for comes first. */
 val PICKER_ORDER = listOf(RateType.FIAT, RateType.METAL, RateType.CRYPTO)
 
+/** Thirty countries have a dollar. Somebody who types "dollar" mostly means one of these. */
+private val MOST_USED = listOf("USD", "EUR", "JPY", "GBP", "CNY", "INR", "AUD", "CAD", "CHF", "HKD", "SGD", "NZD", "KRW", "MXN", "SEK", "NOK", "DKK")
+
 /** Countries that changed their money. Older phones still give the old one. */
 private val NEW_MONEY = mapOf(
     "BG" to "EUR", "HR" to "EUR", "BY" to "BYN", "CW" to "XCG", "MR" to "MRU",
@@ -82,7 +85,12 @@ fun searchCurrencies(rates: List<RateItem>, query: String, countries: Map<String
             else -> null
         }
     }.sortedWith(
-        compareBy({ it.first }, { PICKER_ORDER.indexOf(it.second.rate.type) }, { it.second.rate.code })
+        compareBy(
+            { it.first },
+            { PICKER_ORDER.indexOf(it.second.rate.type) },
+            { MOST_USED.indexOf(it.second.rate.code).takeIf { place -> place >= 0 } ?: MOST_USED.size },
+            { it.second.rate.code }
+        )
     ).map { it.second }
 }
 

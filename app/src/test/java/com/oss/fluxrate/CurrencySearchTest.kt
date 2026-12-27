@@ -35,7 +35,8 @@ class CurrencySearchTest {
 
     @Test fun `finds by name, and money comes before coins`() {
         assertEquals(listOf("EUR", "EURC"), codes("euro"))
-        assertEquals(listOf("USD", "AUD", "ZWL"), codes("us dollar") + codes("dollar").filter { it != "USD" })
+        assertEquals(listOf("USD"), codes("us dollar"))
+        assertEquals("the most used ones first", listOf("USD", "AUD", "ZWL"), codes("dollar"))
         assertEquals(listOf("XAU"), codes("gold"))
         assertEquals(listOf("VES"), codes("bolivar"))
     }
