@@ -44,9 +44,10 @@ class MainActivity : ComponentActivity() {
         viewModel.onAppShown()
     }
 
-    override fun onStop() {
+    // Not onStop: that can come seconds later, and the app may be closed by then
+    override fun onPause() {
         viewModel.onAppHidden()
-        super.onStop()
+        super.onPause()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
