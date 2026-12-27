@@ -1,12 +1,17 @@
 package com.oss.fluxrate.ui.screens
 
 import android.content.SharedPreferences
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.oss.fluxrate.data.repository.RateItem
 import com.oss.fluxrate.data.repository.RateSource
 import com.oss.fluxrate.data.repository.RateStatus
 import com.oss.fluxrate.data.repository.RateRepository
+import com.oss.fluxrate.domain.addRecent
+import com.oss.fluxrate.domain.savedAmount
+import com.oss.fluxrate.domain.typeKey
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,17 +37,24 @@ data class ConverterUiState(
     val fromCurrency: RateItem? = null,
     val toCurrency: RateItem? = null,
     val inputAmount: String = "1",
-    val selectedInputCurrencyId: String? = null,
+    /** True until the first key: then a digit starts a new amount instead of making 1 into 15. */
+    val startOver: Boolean = true,
+    /** Codes, the last used one first. */
+    val recent: List<String> = emptyList(),
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
     val metalWeightUnit: MetalWeightUnit = MetalWeightUnit.OUNCE,
     val numberFormat: NumberFormat = NumberFormat.INTERNATIONAL
 )
+
+private const val HOUR = 60 * 60 * 1000L
 
 class MainViewModel(
     private val repository: RateRepository
 ) : ViewModel() {
 
     private val prefs: SharedPreferences = repository.prefs
+    private var fetching: Job? = null
+    private var lastGoodFetch: Long? = null
 
     private val _uiState = MutableStateFlow(ConverterUiState())
     val uiState: StateFlow<ConverterUiState> = _uiState.asStateFlow()
@@ -69,27 +81,20 @@ class MainViewModel(
         _uiState.update { it.copy(
             themePreference = savedThemePref,
             metalWeightUnit = savedMetalUnit,
-            numberFormat = savedNumberFormat
+            numberFormat = savedNumberFormat,
+            inputAmount = savedAmount(prefs.getString("amount", null)),
+            recent = prefs.getString("recent", null)?.split(',')?.filter(String::isNotBlank).orEmpty()
         ) }
         viewModelScope.launch {
             launch {
                 repository.rates.collect { list ->
                     _uiState.update { state ->
-                        val fromCode = state.fromCurrency?.code ?: savedFromCode
-                        val toCode = state.toCurrency?.code ?: savedToCode
+                        // The saved codes, not the ones on screen: those may be a stand-in for one that had no rate for a while
+                        val fromCode = savedFromCode
+                        val toCode = savedToCode
+                        val from = pick(list, fromCode, fallback = "USD", other = toCode) ?: state.fromCurrency
+                        val to = pick(list, toCode, fallback = "INR", other = from?.code) ?: state.toCurrency
 
-                        val from = if (list.isNotEmpty()) {
-                            list.find { it.code == fromCode }
-                                ?: list.find { it.code == "USD" }
-                                ?: list.first()
-                        } else state.fromCurrency
-
-                        val to = if (list.isNotEmpty()) {
-                            list.find { it.code == toCode }
-                                ?: list.find { it.code == "INR" }
-                                ?: list.last()
-                        } else state.toCurrency
-                        
                         state.copy(rates = list, fromCurrency = from, toCurrency = to)
                     }
                 }
@@ -111,13 +116,23 @@ class MainViewModel(
             }
         }
 
-        viewModelScope.launch {
-            repository.fetchAllRates()
-        }
+        onRefreshRates()
     }
 
-    fun onInputAmountChanged(amount: String) {
-        _uiState.update { it.copy(inputAmount = amount) }
+    private fun pick(list: List<RateItem>, code: String, fallback: String, other: String?): RateItem? =
+        list.find { it.code == code } ?: list.find { it.code == fallback && it.code != other } ?: list.find { it.code != other }
+
+    fun onKey(key: String) {
+        _uiState.update { it.copy(inputAmount = typeKey(it.inputAmount, key, it.startOver), startOver = false) }
+    }
+
+    /** The app comes back on screen, maybe after days: get new rates if these are not from the last hour. */
+    fun onAppShown() {
+        if (lastGoodFetch == null || SystemClock.elapsedRealtime() - lastGoodFetch!! > HOUR) onRefreshRates()
+    }
+
+    fun onAppHidden() {
+        prefs.edit().putString("amount", _uiState.value.inputAmount).apply()
     }
 
     fun onSwapCurrencies() {
@@ -131,7 +146,10 @@ class MainViewModel(
     }
 
     fun onSelectCurrency(rateItem: RateItem, isFrom: Boolean) {
-        _uiState.update {
+        _uiState.update { now ->
+            // the one that has to make room is worth remembering too
+            val replaced = if (isFrom) now.fromCurrency else now.toCurrency
+            val it = now.copy(recent = addRecent(now.recent, rateItem.code, replaced?.code))
             if (isFrom) {
                 if (it.toCurrency?.code == rateItem.code) {
                     it.copy(fromCurrency = rateItem, toCurrency = it.fromCurrency)
@@ -150,8 +168,10 @@ class MainViewModel(
     }
 
     fun onRefreshRates() {
-        viewModelScope.launch {
+        if (fetching?.isActive == true) return
+        fetching = viewModelScope.launch {
             repository.fetchAllRates()
+            if (repository.error.value == null) lastGoodFetch = SystemClock.elapsedRealtime()
         }
     }
 
@@ -175,6 +195,7 @@ class MainViewModel(
         prefs.edit()
             .putString("selected_from", state.fromCurrency?.code)
             .putString("selected_to", state.toCurrency?.code)
+            .putString("recent", state.recent.joinToString(","))
             .apply()
     }
 }

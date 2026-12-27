@@ -2,11 +2,15 @@ package com.oss.fluxrate
 
 import com.oss.fluxrate.data.repository.RateItem
 import com.oss.fluxrate.data.repository.RateType
+import com.oss.fluxrate.domain.KEY_CLEAR
+import com.oss.fluxrate.domain.KEY_DELETE
 import com.oss.fluxrate.domain.calculateConversion
 import com.oss.fluxrate.domain.convert
 import com.oss.fluxrate.domain.formatAmount
 import com.oss.fluxrate.domain.formatTyped
+import com.oss.fluxrate.domain.numberToCopy
 import com.oss.fluxrate.domain.rateTypeOf
+import com.oss.fluxrate.domain.savedAmount
 import com.oss.fluxrate.domain.typeKey
 import com.oss.fluxrate.ui.screens.MetalWeightUnit
 import com.oss.fluxrate.ui.screens.NumberFormat
@@ -64,6 +68,30 @@ class ConversionTest {
         assertEquals("1.", typeKey("1.5", "DEL"))
         assertEquals("999999999999999", type("9".repeat(30)))
         assertEquals("0.12345678", type("0.123456789"))
+    }
+
+    @Test fun `the first digit starts a new amount`() {
+        assertEquals("5", typeKey("1", "5", startOver = true))
+        assertEquals("0.", typeKey("250", ".", startOver = true))
+        assertEquals("25", typeKey("250", KEY_DELETE, startOver = true))
+        assertEquals("15", typeKey("1", "5"))
+        assertEquals("0", typeKey("123.45", KEY_CLEAR))
+    }
+
+    @Test fun `takes back the amount from last time, unless it is broken`() {
+        assertEquals("250.75", savedAmount("250.75"))
+        assertEquals("12", savedAmount("12."))
+        for (broken in listOf(null, "", "abc", "-5", "1e9", "1.2.3", "9".repeat(16))) assertEquals("1", savedAmount(broken))
+    }
+
+    @Test fun `copies a number that other apps understand`() {
+        assertEquals("1234567.89", numberToCopy("12,34,567.89"))
+        assertEquals("0.0000001249", numberToCopy("0.0000001249"))
+        assertEquals(null, numberToCopy("—"))
+    }
+
+    @Test fun `does not make up digits for huge amounts`() {
+        assertEquals("92,859,190,020,000,000", formatAmount(9.2859190020000004E16))
     }
 
     @Test fun `keeps what is being typed`() {

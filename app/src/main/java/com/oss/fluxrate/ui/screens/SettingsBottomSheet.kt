@@ -2,9 +2,9 @@ package com.oss.fluxrate.ui.screens
 
 import android.content.res.Configuration
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -13,10 +13,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.oss.fluxrate.ui.theme.SpaceGrotesk
 
@@ -54,6 +59,7 @@ fun SettingsBottomSheet(
         containerColor = MaterialTheme.colorScheme.background,
         dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.surfaceVariant) }
     ) {
+        SheetSystemBars()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -69,13 +75,14 @@ fun SettingsBottomSheet(
                 fontWeight = FontWeight.Bold,
                 fontSize = titleFontSize,
                 letterSpacing = 2.sp,
-                color = MaterialTheme.colorScheme.onBackground
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.semantics { heading() }
             )
 
             // ── Theme ──
             SettingsSection(title = "THEME", labelSize = labelFontSize) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(chipGap)
                 ) {
                     ThemePreference.entries.forEach { pref ->
@@ -84,11 +91,13 @@ fun SettingsBottomSheet(
                             ThemePreference.LIGHT -> "☼"
                             ThemePreference.DARK -> "☾"
                         }
+                        val name = pref.name.lowercase().replaceFirstChar { it.uppercase() }
                         SettingsChip(
-                            label = "$icon ${pref.name.lowercase().replaceFirstChar { it.uppercase() }}",
+                            label = "$icon $name",
+                            spoken = name,
                             isSelected = pref == currentTheme,
                             onClick = { onThemeSelected(pref) },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
                             verticalPadding = chipPadV,
                             horizontalPadding = chipPadH,
                             fontSize = chipFontSize
@@ -100,7 +109,7 @@ fun SettingsBottomSheet(
             // ── Metal Weight Unit ──
             SettingsSection(title = "METAL WEIGHT UNIT", labelSize = labelFontSize) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(chipGap)
                 ) {
                     MetalWeightUnit.entries.forEach { unit ->
@@ -108,7 +117,7 @@ fun SettingsBottomSheet(
                             label = unit.label,
                             isSelected = unit == currentMetalUnit,
                             onClick = { onMetalUnitSelected(unit) },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
                             verticalPadding = chipPadV,
                             horizontalPadding = chipPadH,
                             fontSize = chipFontSize
@@ -120,7 +129,7 @@ fun SettingsBottomSheet(
             // ── Number Format ──
             SettingsSection(title = "NUMBER FORMAT", labelSize = labelFontSize) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(chipGap)
                 ) {
                     NumberFormat.entries.forEach { fmt ->
@@ -132,7 +141,7 @@ fun SettingsBottomSheet(
                             label = "${fmt.label}\n$example",
                             isSelected = fmt == currentNumberFormat,
                             onClick = { onNumberFormatSelected(fmt) },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
                             verticalPadding = chipPadV,
                             horizontalPadding = chipPadH,
                             fontSize = chipFontSize
@@ -157,7 +166,8 @@ private fun SettingsSection(
             fontWeight = FontWeight.Medium,
             fontSize = labelSize,
             letterSpacing = 1.5.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.semantics { heading() }
         )
         content()
     }
@@ -166,6 +176,7 @@ private fun SettingsSection(
 @Composable
 private fun SettingsChip(
     label: String,
+    spoken: String = label,
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -182,7 +193,7 @@ private fun SettingsChip(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(bgColor)
-            .clickable(onClick = onClick)
+            .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
             .padding(vertical = verticalPadding, horizontal = horizontalPadding),
         contentAlignment = Alignment.Center
     ) {
@@ -193,9 +204,10 @@ private fun SettingsChip(
             fontSize = fontSize,
             color = textColor,
             textAlign = TextAlign.Center,
-            lineHeight = 16.sp,
+            lineHeight = 1.35.em,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.semantics { contentDescription = spoken }
         )
     }
 }

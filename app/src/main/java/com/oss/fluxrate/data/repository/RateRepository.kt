@@ -3,6 +3,7 @@ package com.oss.fluxrate.data.repository
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import com.oss.fluxrate.domain.currencyName
 import com.oss.fluxrate.domain.rateTypeOf
 import com.oss.fluxrate.data.network.ExchangeApi
 import com.squareup.moshi.Moshi
@@ -88,7 +89,7 @@ class RateRepository(
         if (saved.isNullOrEmpty()) {
             _rates.value = FALLBACK_RATES
         } else {
-            _rates.value = saved
+            _rates.value = saved.map { it.copy(name = currencyName(it.code, it.name)) }
             _status.value = RateStatus(RateSource.SAVED, prefs.getString("cached_date", null))
         }
     }
@@ -128,8 +129,7 @@ class RateRepository(
                 response.usd.forEach { (code, rate) ->
                     // rate = units for one dollar
                     if (code != "usd" && rate > 0 && rate.isFinite()) {
-                        val name = names[code]?.takeIf { it.isNotBlank() } ?: code.uppercase()
-                        add(RateItem(code.uppercase(), name, rateTypeOf(code), 1.0 / rate))
+                        add(RateItem(code.uppercase(), currencyName(code, names[code]), rateTypeOf(code), 1.0 / rate))
                     }
                 }
             }.sortedBy { it.code }

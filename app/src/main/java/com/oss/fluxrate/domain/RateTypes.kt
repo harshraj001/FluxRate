@@ -16,3 +16,13 @@ fun rateTypeOf(code: String): RateType = when (val upper = code.uppercase()) {
     in OFFICIAL_MONEY, in UNOFFICIAL_MONEY -> RateType.FIAT
     else -> RateType.CRYPTO
 }
+
+/** Names in the feed that are missing or wrong. An ounce does not belong in the name of a metal: the weight can be changed in the settings. */
+private val BETTER_NAMES = mapOf(
+    "XAU" to "Gold", "XAG" to "Silver", "XPT" to "Platinum", "XPD" to "Palladium",
+    "ANG" to "Netherlands Antillean Guilder", "AWG" to "Aruban Florin", "XCG" to "Caribbean Guilder",
+    "MXV" to "Mexican Investment Unit", "USDC" to "USD Coin"
+)
+
+fun currencyName(code: String, nameInFeed: String?): String =
+    BETTER_NAMES[code.uppercase()] ?: nameInFeed?.takeIf { it.isNotBlank() } ?: code.uppercase()
