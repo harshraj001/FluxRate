@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.oss.fluxrate.data.repository.RateItem
@@ -67,7 +68,7 @@ internal fun CurrencyIcon(rate: RateItem?, size: Dp, corner: Dp = 8.dp) {
     if (metal != null) {
         val (symbol, color) = metal
         Box(Modifier.size(size).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
-            Text(symbol, color = TextMainLight, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = textSize(size.value * 0.42f))
+            Text(symbol, color = TextMainLight, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = textSize(size.value * 0.42f), lineHeight = 1.2.em)
         }
     } else if (picture != 0) {
         Image(painterResource(picture), contentDescription = null, modifier = shape, contentScale = ContentScale.Crop)
@@ -78,7 +79,8 @@ internal fun CurrencyIcon(rate: RateItem?, size: Dp, corner: Dp = 8.dp) {
                 text = rate?.code?.take(1) ?: "?",
                 color = color,
                 fontWeight = FontWeight.Bold,
-                fontSize = textSize(size.value * 0.5f)
+                fontSize = textSize(size.value * 0.5f),
+                lineHeight = 1.2.em
             )
         }
     }

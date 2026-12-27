@@ -48,7 +48,7 @@ fun SettingsBottomSheet(
     val chipGap = (screenWidthDp * 0.015f).dp.coerceIn(4.dp, 10.dp)
     val chipPadV = if (isLandscape) 6.dp else 10.dp
     val chipPadH = (screenWidthDp * 0.015f).dp.coerceIn(4.dp, 12.dp)
-    val chipFontSize = if (screenWidthDp < 360) 10.sp else 12.sp
+    val chipFontSize = textSize(if (screenWidthDp < 360) 10f else 12f, most = 1.5f)
     val titleFontSize = if (screenWidthDp < 360) 14.sp else 18.sp
     val labelFontSize = if (screenWidthDp < 360) 9.sp else 11.sp
     val bottomPad = if (isLandscape) 16.dp else 28.dp

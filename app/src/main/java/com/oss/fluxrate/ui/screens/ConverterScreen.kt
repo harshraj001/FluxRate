@@ -386,7 +386,6 @@ fun CurrencyBlock(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val hPad = (screenWidthDp * 0.04f).dp.coerceIn(12.dp, 24.dp)
-    val vPad = if (isLandscape) 12.dp else 16.dp
 
     BoxWithConstraints(
         modifier = modifier
@@ -394,17 +393,25 @@ fun CurrencyBlock(
             .clip(RoundedCornerShape(if (isLandscape) 16.dp else 24.dp))
             .background(MaterialTheme.colorScheme.surface)
             .clickable(onClickLabel = "change the currency", role = Role.Button, onClick = onClick)
-            .padding(horizontal = hPad, vertical = vPad)
     ) {
-        val height = maxHeight.value
-        val iconSize = (height * 0.35f).coerceIn(24f, 48f)
-        val titleSize = (iconSize * 0.5f).coerceIn(16f, 24f)
-        val subtitleSize = (iconSize * 0.35f).coerceIn(10f, 14f)
-        // With big text on the phone, the names get more of the block and grow as far as that allows
-        val headerShare = if (LocalDensity.current.fontScale > 1.1f) 0.5f else 0.4f
-        val most = (height * headerShare / ((titleSize + subtitleSize) * 1.3f)).coerceAtLeast(1f)
+        val isTight = maxHeight < 100.dp
+        val vPad = if (isTight) 8.dp else if (isLandscape) 12.dp else 16.dp
+        val height = (maxHeight - vPad * 2).value
+        // With big text on the phone, or on a very small one, the names get more of the block
+        val headerShare = if (isTight || LocalDensity.current.fontScale > 1.1f) 0.5f else 0.4f
+        val headerHeight = height * headerShare
+        val iconSize = (height * 0.35f).coerceIn(24f, 48f).coerceAtMost(headerHeight)
+        var titleSize = (iconSize * 0.5f).coerceIn(16f, 24f)
+        var subtitleSize = (iconSize * 0.35f).coerceIn(10f, 14f)
+        // How much bigger the names can be and still fit. Below 1 they have to be smaller.
+        val room = headerHeight / ((titleSize + subtitleSize) * 1.3f)
+        if (room < 1f) {
+            titleSize *= room
+            subtitleSize *= room
+        }
+        val most = room.coerceAtLeast(1f)
 
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().padding(horizontal = hPad, vertical = vPad)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().weight(headerShare)
@@ -449,7 +456,7 @@ fun CurrencyBlock(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(4.dp))
                                     .background(color.copy(alpha = 0.15f))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .padding(horizontal = 6.dp, vertical = if (room < 1f) 0.dp else 2.dp)
                             )
                         }
                     }
@@ -540,7 +547,7 @@ private fun CopyMark(copied: Int, modifier: Modifier = Modifier) {
             justCopied = false
         }
     }
-    Box(modifier = modifier.padding(bottom = 6.dp), contentAlignment = Alignment.BottomEnd) {
+    Box(modifier = modifier.padding(bottom = 4.dp), contentAlignment = Alignment.BottomEnd) {
         if (justCopied) {
             val color = MaterialTheme.colorScheme.primary
             Text(
