@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 
 import androidx.lifecycle.ViewModel
@@ -38,6 +39,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        viewModel.onAppShown()
+    }
+
+    // Not onStop: that can come seconds later, and the app may be closed by then
+    override fun onPause() {
+        viewModel.onAppHidden()
+        super.onPause()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -52,10 +64,10 @@ class MainActivity : ComponentActivity() {
             }
             
             FluxRateTheme(darkTheme = darkTheme) {
-                var showSplash by remember { mutableStateOf(true) }
-                val uiState by viewModel.uiState.collectAsState()
-                var isBottomSheetOpen by remember { mutableStateOf(false) }
-                var isSelectingFromCurrency by remember { mutableStateOf(true) }
+                // Saved, so that a change of theme or text size on the phone does not start the app from the beginning
+                var showSplash by rememberSaveable { mutableStateOf(true) }
+                var isBottomSheetOpen by rememberSaveable { mutableStateOf(false) }
+                var isSelectingFromCurrency by rememberSaveable { mutableStateOf(true) }
 
                 AnimatedContent(
                     targetState = showSplash,
@@ -71,7 +83,7 @@ class MainActivity : ComponentActivity() {
                         Box(modifier = Modifier.fillMaxSize()) {
                             ConverterScreen(
                                 uiState = uiState,
-                                onInputChanged = viewModel::onInputAmountChanged,
+                                onKey = viewModel::onKey,
                                 onSwap = viewModel::onSwapCurrencies,
                                 onOpenCurrencySelector = { isFrom ->
                                     isSelectingFromCurrency = isFrom
@@ -87,6 +99,10 @@ class MainActivity : ComponentActivity() {
                         if (isBottomSheetOpen) {
                             CurrencySelectionBottomSheet(
                                 rates = uiState.rates,
+                                recent = uiState.recent,
+                                from = uiState.fromCurrency,
+                                to = uiState.toCurrency,
+                                isFrom = isSelectingFromCurrency,
                                 metalWeightUnit = uiState.metalWeightUnit,
                                 onDismiss = { isBottomSheetOpen = false },
                                 onSelect = { rate ->

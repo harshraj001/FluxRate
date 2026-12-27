@@ -8,9 +8,11 @@ val LightBackground = Color(0xFFF0F0F3)
 val LightSurface = Color(0xFFFFFFFF)
 
 val PrimaryNeonGreen = Color(0xFF39FF14)
-val SecondaryNeonPurple = Color(0xFFB026FF)
-val PrimaryGreenLight = Color(0xFF10B981) // Softer emerald green for light mode
+val SecondaryNeonPurple = Color(0xFFC466FF) // Bright enough for small text on the dark surface
+val PrimaryGreenLight = Color(0xFF047857) // Emerald for light mode, dark enough for small text on white
 val SecondaryPurpleLight = Color(0xFF8B5CF6) // Softer violet for light mode
+val MetalGold = Color(0xFFD4A017)
+val MetalGoldLight = Color(0xFF8A6400)
 
 val TextMain = Color(0xFFFFFFFF)
 val TextMuted = Color(0xFF9E9EA6)

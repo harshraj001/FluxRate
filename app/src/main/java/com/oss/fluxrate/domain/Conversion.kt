@@ -10,6 +10,11 @@ import java.math.RoundingMode
 
 const val MAX_WHOLE_DIGITS = 15
 const val MAX_DECIMALS = 8
+const val KEY_DELETE = "DEL"
+const val KEY_CLEAR = "CLEAR"
+
+/** A Double knows about 15 digits. Whatever it says after those is not real. */
+private val REAL_DIGITS = MathContext(15, RoundingMode.HALF_UP)
 
 /** Rates for metals are per troy ounce. This is how many of [unit] one of the rate's units is; 1 for anything that is not a metal. */
 private fun unitsPerRate(item: RateItem, unit: MetalWeightUnit): Double =
@@ -28,7 +33,7 @@ fun formatAmount(value: Double, format: NumberFormat = NumberFormat.INTERNATIONA
     if (value.isNaN() || value.isInfinite()) return "—"
     val exact = BigDecimal(value)
     val rounded = if (exact.abs() < BigDecimal.ONE) exact.round(MathContext(4, RoundingMode.HALF_UP))
-    else exact.setScale(4, RoundingMode.HALF_UP)
+    else exact.round(REAL_DIGITS).setScale(4, RoundingMode.HALF_UP)
     if (rounded.signum() == 0) return "0"
     val plain = rounded.stripTrailingZeros().toPlainString()
     val sign = if (plain.startsWith("-")) "-" else ""
@@ -50,15 +55,25 @@ private fun groupDigits(digits: String, format: NumberFormat): String = when (fo
     }
 }
 
-/** What the amount becomes after a key on the number pad. */
-fun typeKey(current: String, key: String): String = when {
-    key == "DEL" -> current.dropLast(1).ifEmpty { "0" }
+/** What the amount becomes after a key on the number pad. With [startOver] the first digit replaces the amount instead of adding to it. */
+fun typeKey(current: String, key: String, startOver: Boolean = false): String = when {
+    key == KEY_CLEAR -> "0"
+    key == KEY_DELETE -> current.dropLast(1).ifEmpty { "0" }
+    startOver -> typeKey("0", key)
     key == "." -> if ('.' in current) current else current.ifEmpty { "0" } + "."
     '.' in current -> if (current.substringAfter('.').length < MAX_DECIMALS) current + key else current
     current == "0" || current.isEmpty() -> key
     current.length < MAX_WHOLE_DIGITS -> current + key
     else -> current
 }
+
+private val AMOUNT = Regex("\\d{1,$MAX_WHOLE_DIGITS}(\\.\\d{0,$MAX_DECIMALS})?")
+
+/** The amount from last time, or 1 if there is none or it makes no sense. */
+fun savedAmount(saved: String?): String = saved?.takeIf(AMOUNT::matches)?.removeSuffix(".") ?: "1"
+
+/** The number for the clipboard: without separators, so that a calculator or a spreadsheet understands it. Null if there is no number. */
+fun numberToCopy(shown: String): String? = shown.replace(",", "").takeIf { it.toDoubleOrNull() != null }
 
 fun calculateConversion(
     amount: String,

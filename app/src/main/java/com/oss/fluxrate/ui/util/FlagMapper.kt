@@ -13,7 +13,7 @@ import android.content.Context
 object FlagMapper {
     // Currency code -> Country code (lowercase, matching flag_XX.png filenames)
     private val currencyToCountry = mapOf(
-        "AED" to "ae", "AFN" to "af", "ALL" to "al", "AMD" to "am", "ANG" to "an",
+        "AED" to "ae", "AFN" to "af", "ALL" to "al", "AMD" to "am", "ANG" to "cw",
         "AOA" to "ao", "ARS" to "ar", "AUD" to "au", "AWG" to "aw", "AZN" to "az",
         "BAM" to "ba", "BBD" to "bb", "BDT" to "bd", "BGN" to "bg", "BHD" to "bh",
         "BIF" to "bi", "BMD" to "bm", "BND" to "bn", "BOB" to "bo", "BRL" to "br",
@@ -53,7 +53,10 @@ object FlagMapper {
         "WST" to "ws",
         "XAF" to "cm", "XCD" to "ag", "XOF" to "sn", "XPF" to "pf",
         "YER" to "ye",
-        "ZAR" to "za", "ZMW" to "zm", "ZWL" to "zw"
+        "ZAR" to "za", "ZMW" to "zm", "ZWL" to "zw",
+        // new, old and unofficial money
+        "BYR" to "by", "CNH" to "cn", "CUC" to "cu", "LTL" to "lt", "LVL" to "lv", "MXV" to "mx",
+        "SLE" to "sl", "STD" to "st", "TVD" to "tv", "XCG" to "cw", "ZMK" to "zm", "ZWG" to "zw"
     )
 
     private var appContext: Context? = null
@@ -64,32 +67,17 @@ object FlagMapper {
         packageName = context.packageName
     }
 
-    /**
-     * Get the icon drawable resource ID for a currency code.
-     * Checks for crypto icon first, then country flag.
-     * Returns 0 if nothing found.
-     */
-    fun getFlagResId(currencyCode: String): Int {
+    private val found = HashMap<String, Int>()
+
+    /** The picture for a currency: the flag for money, the logo for a coin, 0 if there is none. */
+    fun getFlagResId(currencyCode: String): Int = found.getOrPut(currencyCode) {
         val ctx = appContext ?: return 0
-        val code = currencyCode.lowercase()
-
-        // Handle codes that start with digits (invalid Android resource names)
-        val safeName = when (code) {
-            "1inch" -> "oneinch"
-            else -> code
-        }
-
-        // Try crypto icon first
-        val cryptoResId = ctx.resources.getIdentifier("crypto_$safeName", "drawable", packageName)
-        if (cryptoResId != 0) return cryptoResId
-
-        // Try country flag
-        val countryCode = currencyToCountry[currencyCode.uppercase()]
-        if (countryCode != null) {
-            val flagResId = ctx.resources.getIdentifier("flag_$countryCode", "drawable", packageName)
-            if (flagResId != 0) return flagResId
-        }
-
-        return 0
+        val country = currencyToCountry[currencyCode.uppercase()]
+        val names = listOfNotNull(
+            country?.let { "flag_$it" },
+            // a resource name cannot start with a digit
+            if (currencyCode.equals("1inch", ignoreCase = true)) "crypto_oneinch" else "crypto_${currencyCode.lowercase()}"
+        )
+        names.map { ctx.resources.getIdentifier(it, "drawable", packageName) }.firstOrNull { it != 0 } ?: 0
     }
 }

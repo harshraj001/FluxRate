@@ -1,63 +1,73 @@
 package com.oss.fluxrate.ui.screens
 
+import android.content.ClipData
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.oss.fluxrate.R
 import com.oss.fluxrate.data.repository.RateItem
 import com.oss.fluxrate.data.repository.RateSource
 import com.oss.fluxrate.data.repository.RateStatus
 import com.oss.fluxrate.data.repository.RateType
+import com.oss.fluxrate.domain.KEY_CLEAR
+import com.oss.fluxrate.domain.KEY_DELETE
 import com.oss.fluxrate.domain.calculateConversion
 import com.oss.fluxrate.domain.formatTyped
-import com.oss.fluxrate.domain.typeKey
+import com.oss.fluxrate.domain.numberToCopy
 import com.oss.fluxrate.ui.theme.*
-import com.oss.fluxrate.ui.util.FlagMapper
 import java.text.ParseException
 import java.text.SimpleDateFormat
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConverterScreen(
     uiState: ConverterUiState,
-    onInputChanged: (String) -> Unit,
+    onKey: (String) -> Unit,
     onSwap: () -> Unit,
     onOpenCurrencySelector: (isFrom: Boolean) -> Unit,
     onRefresh: () -> Unit,
@@ -72,9 +82,9 @@ fun ConverterScreen(
     
     val hPadding = (screenWidthDp * 0.06f).dp.coerceIn(16.dp, 32.dp)
     val vPadding = if (isLandscape) (screenHeightDp * 0.02f).dp else (screenHeightDp * 0.03f).dp
-    val titleSize = if (screenWidthDp < 360) 18.sp else 22.sp
+    val titleSize = textSize(if (screenWidthDp < 360) 18f else 22f)
 
-    var showSettings by remember { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -94,7 +104,10 @@ fun ConverterScreen(
                 text = "FluxRate",
                 fontFamily = Michroma,
                 fontSize = titleSize,
-                color = MaterialTheme.colorScheme.onBackground
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.semantics { heading() }
             )
             
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -106,7 +119,8 @@ fun ConverterScreen(
                     Text(
                         text = "⚙",
                         color = MaterialTheme.colorScheme.onBackground,
-                        fontSize = 20.sp
+                        fontSize = textSize(20f),
+                        modifier = Modifier.clearAndSetSemantics { }
                     )
                 }
                 if (showSettings) {
@@ -127,6 +141,7 @@ fun ConverterScreen(
                 SyncButton(
                     isSyncing = uiState.isLoading,
                     error = uiState.error,
+                    isLive = uiState.status.source == RateSource.LIVE,
                     onClick = onRefresh
                 )
             }
@@ -158,9 +173,7 @@ fun ConverterScreen(
                     Numpad(
                         isLandscape = isLandscape,
                         modifier = Modifier.fillMaxSize(),
-                        onKeyPress = { key ->
-                            onInputChanged(typeKey(uiState.inputAmount, key))
-                        }
+                        onKeyPress = onKey
                     )
                 }
             }
@@ -176,9 +189,7 @@ fun ConverterScreen(
             // Custom Numpad
             Numpad(
                 modifier = Modifier.weight(1.3f).fillMaxWidth(),
-                onKeyPress = { key ->
-                    onInputChanged(typeKey(uiState.inputAmount, key))
-                }
+                onKeyPress = onKey
             )
         }
     }
@@ -214,7 +225,10 @@ private fun ConversionArea(
 ) {
     val configuration = LocalConfiguration.current
     val screenHeightDp = configuration.screenHeightDp
-    val spacing = if (isLandscape) (screenHeightDp * 0.02f).dp else (screenHeightDp * 0.02f).dp
+    val spacing = (screenHeightDp * 0.02f).dp
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var copied by remember { mutableIntStateOf(0) }
     
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -248,7 +262,16 @@ private fun ConversionArea(
                 isLandscape = isLandscape,
                 metalWeightUnit = uiState.metalWeightUnit,
                 modifier = Modifier.weight(1f),
-                onClick = { onOpenCurrencySelector(false) }
+                onClick = { onOpenCurrencySelector(false) },
+                onCopy = numberToCopy(calculatedOutput)?.let { number ->
+                    {
+                        scope.launch {
+                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Converted amount", number)))
+                            copied++
+                        }
+                    }
+                },
+                copied = copied
             )
         }
 
@@ -276,29 +299,17 @@ private fun ConversionArea(
             Text(
                 text = "↕", 
                 color = MaterialTheme.colorScheme.onBackground, 
-                fontSize = 24.sp,
-                modifier = Modifier.rotate(animatedSwapRotation)
+                fontSize = textSize(24f),
+                modifier = Modifier.rotate(animatedSwapRotation).clearAndSetSemantics { }
             )
         }
     }
 }
 
 @Composable
-fun SyncButton(isSyncing: Boolean, error: String?, onClick: () -> Unit) {
-    // Track if we've completed at least one sync
-    var hasSynced by remember { mutableStateOf(false) }
-    
-    LaunchedEffect(isSyncing) {
-        if (!isSyncing && hasSynced) {
-            // Sync just finished
-        }
-        if (isSyncing) {
-            hasSynced = true
-        }
-    }
-
-    val showSynced = !isSyncing && hasSynced && error == null
-    val showFailed = !isSyncing && hasSynced && error != null
+fun SyncButton(isSyncing: Boolean, error: String?, isLive: Boolean, onClick: () -> Unit) {
+    val showFailed = !isSyncing && error != null
+    val showSynced = !isSyncing && !showFailed && isLive
 
     val labelText = when {
         isSyncing -> "SYNCING"
@@ -319,9 +330,8 @@ fun SyncButton(isSyncing: Boolean, error: String?, onClick: () -> Unit) {
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .clickable(enabled = !isSyncing, onClick = onClick)
+            .clickable(enabled = !isSyncing, onClickLabel = "get new rates", role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp)
-            .width(IntrinsicSize.Min) // or just fixed values
     ) {
         Box(
             modifier = Modifier.size(18.dp),
@@ -336,7 +346,7 @@ fun SyncButton(isSyncing: Boolean, error: String?, onClick: () -> Unit) {
             } else {
                 Icon(
                     imageVector = Icons.Default.Refresh,
-                    contentDescription = "Sync",
+                    contentDescription = null,
                     tint = labelColor,
                     modifier = Modifier.size(18.dp)
                 )
@@ -346,13 +356,21 @@ fun SyncButton(isSyncing: Boolean, error: String?, onClick: () -> Unit) {
         Text(
             text = labelText,
             style = Typography.labelSmall,
+            fontSize = textSize(12f, most = 1.3f),
             color = labelColor,
             textAlign = TextAlign.Center,
-            modifier = Modifier.width(54.dp)
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.widthIn(min = 54.dp)
         )
     }
 }
 
+/**
+ * One side of the conversion. A tap opens the picker. With [onCopy], a tap on the number (or holding it) copies it instead,
+ * and every change of [copied] says so for a moment.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CurrencyBlock(
     rateItem: RateItem?,
@@ -361,146 +379,196 @@ fun CurrencyBlock(
     isLandscape: Boolean = false,
     metalWeightUnit: MetalWeightUnit = MetalWeightUnit.OUNCE,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onCopy: (() -> Unit)? = null,
+    copied: Int = 0
 ) {
-    val textColor = if (isOutput) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground
-    val configuration = LocalConfiguration.current
-    val screenWidthDp = configuration.screenWidthDp
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val hPad = (screenWidthDp * 0.04f).dp.coerceIn(12.dp, 24.dp)
-    val vPad = if (isLandscape) 12.dp else 16.dp
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(if (isLandscape) 16.dp else 24.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onClick)
-            .padding(horizontal = hPad, vertical = vPad)
+            .clickable(onClickLabel = "change the currency", role = Role.Button, onClick = onClick)
     ) {
-        val availableHeight = this.maxHeight.value
-        val iconSizeVal = (availableHeight * 0.35f).coerceIn(24f, 48f)
-        val iconSize = iconSizeVal.dp
-        val titleSize = (iconSizeVal * 0.5f).coerceIn(16f, 24f).sp
-        val subtitleSize = (iconSizeVal * 0.35f).coerceIn(10f, 14f).sp
-        val dropIconSize = (iconSizeVal * 0.5f).coerceIn(14f, 24f).sp
+        val isTight = maxHeight < 100.dp
+        val vPad = if (isTight) 8.dp else if (isLandscape) 12.dp else 16.dp
+        val height = (maxHeight - vPad * 2).value
+        // With big text on the phone, or on a very small one, the names get more of the block
+        val headerShare = if (isTight || LocalDensity.current.fontScale > 1.1f) 0.5f else 0.4f
+        val headerHeight = height * headerShare
+        val iconSize = (height * 0.35f).coerceIn(24f, 48f).coerceAtMost(headerHeight)
+        var titleSize = (iconSize * 0.5f).coerceIn(16f, 24f)
+        var subtitleSize = (iconSize * 0.35f).coerceIn(10f, 14f)
+        // How much bigger the names can be and still fit. Below 1 they have to be smaller.
+        val room = headerHeight / ((titleSize + subtitleSize) * 1.3f)
+        if (room < 1f) {
+            titleSize *= room
+            subtitleSize *= room
+        }
+        val most = room.coerceAtLeast(1f)
 
-        Column(
-            modifier = Modifier.fillMaxSize()
-        ) {
+        Column(modifier = Modifier.fillMaxSize().padding(horizontal = hPad, vertical = vPad)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().weight(0.4f)
+                modifier = Modifier.fillMaxWidth().weight(headerShare)
             ) {
-                // Flag or Letter Icon
-                val flagResId = rateItem?.let { FlagMapper.getFlagResId(it.code) } ?: 0
-                if (flagResId != 0) {
-                    Image(
-                        painter = painterResource(id = flagResId),
-                        contentDescription = "${rateItem?.code} flag",
-                        modifier = Modifier
-                            .size(iconSize)
-                            .clip(RoundedCornerShape(6.dp)),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(iconSize)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (isOutput) MaterialTheme.colorScheme.secondary.copy(alpha=0.3f) else MaterialTheme.colorScheme.primary.copy(alpha=0.3f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = rateItem?.code?.take(1) ?: "?",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = titleSize
-                        )
-                    }
-                }
+                CurrencyIcon(rateItem, iconSize.dp, corner = 6.dp)
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = rateItem?.code ?: "---",
                         style = Typography.titleLarge,
-                        fontSize = titleSize,
-                        color = MaterialTheme.colorScheme.onBackground
+                        fontSize = textSize(titleSize, most),
+                        lineHeight = 1.3.em,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = rateItem?.name ?: "Select currency",
                             style = Typography.labelSmall,
-                            fontSize = subtitleSize,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = textSize(subtitleSize, most),
+                            lineHeight = 1.3.em,
+                            color = muted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         if (rateItem != null) {
                             Spacer(modifier = Modifier.width(6.dp))
-                            val typeColor = when (rateItem.type) {
-                                RateType.CRYPTO -> MaterialTheme.colorScheme.secondary
-                                RateType.METAL -> Color(0xFFD4A017)
-                                else -> MaterialTheme.colorScheme.primary
-                            }
+                            val color = typeColor(rateItem.type)
                             Text(
                                 text = when (rateItem.type) {
                                     RateType.CRYPTO -> "CRYPTO"
                                     RateType.METAL -> "METAL · ${metalWeightUnit.label.lowercase()}"
-                                    else -> "FIAT"
+                                    RateType.FIAT -> "FIAT"
                                 },
                                 style = Typography.labelSmall,
-                                fontSize = (subtitleSize.value * 0.8f).coerceIn(8f, 12f).sp,
-                                color = typeColor,
+                                fontSize = textSize((subtitleSize * 0.8f).coerceIn(8f, 12f), most),
+                                lineHeight = 1.2.em,
+                                color = color,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(4.dp))
-                                    .background(typeColor.copy(alpha = 0.15f))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .background(color.copy(alpha = 0.15f))
+                                    .padding(horizontal = 6.dp, vertical = if (room < 1f) 0.dp else 2.dp)
                             )
                         }
                     }
                 }
-                Text("▼", fontSize = dropIconSize, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    text = "▼",
+                    fontSize = textSize((iconSize * 0.5f).coerceIn(14f, 24f)),
+                    color = muted,
+                    modifier = Modifier.clearAndSetSemantics { }
+                )
             }
 
-            // Animated Ticker for Amount — horizontally scrollable
-            BoxWithConstraints(
-                modifier = Modifier.fillMaxWidth().weight(0.6f).padding(top = 4.dp),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f - headerShare)
+                    .padding(top = 4.dp)
+                    .then(
+                        if (onCopy == null) Modifier
+                        else Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .combinedClickable(
+                                onClickLabel = "copy the result",
+                                role = Role.Button,
+                                onLongClick = onCopy,
+                                onClick = onCopy
+                            )
+                    ),
                 contentAlignment = Alignment.BottomStart
             ) {
-                val numberMaxHeight = this.maxHeight.value
-                val targetFontSize = (numberMaxHeight * 0.85f).coerceIn(28f, 90f).sp
-
-                val scrollState = rememberScrollState()
-                LaunchedEffect(amount) {
-                    scrollState.animateScrollTo(scrollState.maxValue)
-                }
-
-                AnimatedContent(
-                    targetState = amount,
-                    transitionSpec = {
-                        slideInVertically(animationSpec = tween(150)) { height -> height } togetherWith
-                                slideOutVertically(animationSpec = tween(150)) { height -> -height }
-                    }, label = "AmountAnim"
-                ) { targetAmount ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(scrollState),
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        Text(
-                            text = targetAmount,
-                            style = Typography.displayLarge,
-                            fontSize = targetFontSize,
-                            color = textColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Visible,
-                            softWrap = false
-                        )
-                    }
-                }
+                AmountText(
+                    amount = amount,
+                    color = if (isOutput) muted else MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(end = if (onCopy == null) 0.dp else 28.dp)
+                )
+                if (onCopy != null) CopyMark(copied, Modifier.align(Alignment.BottomEnd))
             }
+        }
+    }
+}
+
+/** The number, as big as fits. A long one gets smaller: with its first digits cut off, it would look like another number. */
+@Composable
+private fun AmountText(amount: String, color: Color, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
+        val biggest = (maxHeight.value * 0.85f).coerceIn(28f, 90f).coerceAtMost(maxHeight.value * 0.95f).dp
+        val density = LocalDensity.current
+        // em instead of sp, so that the width follows the size exactly
+        val style = Typography.displayLarge.copy(fontSize = with(density) { biggest.toSp() }, lineHeight = 1.15.em, letterSpacing = (-0.03).em)
+        val measurer = rememberTextMeasurer()
+        val room = constraints.maxWidth
+
+        AnimatedContent(
+            targetState = amount,
+            transitionSpec = {
+                slideInVertically(animationSpec = tween(150)) { height -> height } togetherWith
+                        slideOutVertically(animationSpec = tween(150)) { height -> -height }
+            },
+            contentAlignment = Alignment.BottomStart,
+            label = "AmountAnim"
+        ) { shown ->
+            val size = remember(shown, style, room) {
+                val width = measurer.measure(shown, style, softWrap = false, maxLines = 1).size.width
+                // in dp: with big text on the phone, half the sp is not half the size
+                with(density) { (if (width > room) biggest * (room * 0.99f / width) else biggest).toSp() }
+            }
+            Text(
+                text = shown,
+                style = style,
+                fontSize = size,
+                color = color,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+/** Shows that the number can be copied, and says COPIED for a moment after it was. */
+@Composable
+private fun CopyMark(copied: Int, modifier: Modifier = Modifier) {
+    var justCopied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied > 0) {
+            justCopied = true
+            delay(1600)
+            justCopied = false
+        }
+    }
+    Box(modifier = modifier.padding(bottom = 4.dp), contentAlignment = Alignment.BottomEnd) {
+        if (justCopied) {
+            val color = MaterialTheme.colorScheme.primary
+            Text(
+                text = "COPIED",
+                style = Typography.labelSmall,
+                fontSize = textSize(12f, most = 1.3f),
+                color = color,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .background(color.copy(alpha = 0.15f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        } else {
+            Icon(
+                painter = painterResource(R.drawable.ic_copy),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }
@@ -511,7 +579,7 @@ fun Numpad(isLandscape: Boolean = false, modifier: Modifier = Modifier, onKeyPre
         "1", "2", "3",
         "4", "5", "6",
         "7", "8", "9",
-        ".", "0", "DEL"
+        ".", "0", KEY_DELETE
     )
 
     val configuration = LocalConfiguration.current
@@ -532,7 +600,8 @@ fun Numpad(isLandscape: Boolean = false, modifier: Modifier = Modifier, onKeyPre
                         key = key,
                         isLandscape = isLandscape,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
-                        onClick = { onKeyPress(key) }
+                        onClick = { onKeyPress(key) },
+                        onHold = if (key == KEY_DELETE) ({ onKeyPress(KEY_CLEAR) }) else null
                     )
                 }
             }
@@ -540,27 +609,42 @@ fun Numpad(isLandscape: Boolean = false, modifier: Modifier = Modifier, onKeyPre
     }
 }
 
+/** [onHold] is for the delete key: holding it clears the amount. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun NumpadKey(key: String, isLandscape: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val isAction = key == "DEL"
-    val textColor = if (isAction) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
+fun NumpadKey(key: String, isLandscape: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit, onHold: (() -> Unit)? = null) {
+    val isDelete = key == KEY_DELETE
+    val haptic = LocalHapticFeedback.current
 
     BoxWithConstraints(
         modifier = modifier
             .clip(RoundedCornerShape(if (isLandscape) 16.dp else 20.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .then(if (isAction) Modifier.semantics { contentDescription = "Delete the last digit" } else Modifier)
-            .clickable(role = Role.Button, onClick = onClick),
+            .combinedClickable(
+                role = Role.Button,
+                onLongClickLabel = if (onHold == null) null else "clear the amount",
+                onLongClick = onHold?.let { hold ->
+                    {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        hold()
+                    }
+                },
+                onClick = onClick
+            ),
         contentAlignment = Alignment.Center
     ) {
-        val keyHeight = this.maxHeight.value
-        val fontSizeDynamic = (keyHeight * 0.35f).coerceIn(16f, 48f)
+        val size = (maxHeight.value * 0.35f).coerceIn(16f, 48f)
         Text(
-            text = if (isAction) "⌫" else key,
-            fontSize = if (isAction) (fontSizeDynamic * 0.8f).sp else fontSizeDynamic.sp,
-            color = textColor,
+            text = if (isDelete) "⌫" else key,
+            fontSize = textSize(if (isDelete) size * 0.8f else size, most = 1.4f),
+            color = if (isDelete) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
             fontFamily = SpaceGrotesk,
-            fontWeight = FontWeight.Normal
+            fontWeight = FontWeight.Normal,
+            modifier = when (key) {
+                KEY_DELETE -> Modifier.semantics { contentDescription = "Delete the last digit" }
+                "." -> Modifier.semantics { contentDescription = "Decimal point" }
+                else -> Modifier
+            }
         )
     }
 }

@@ -146,7 +146,7 @@ fun SplashScreen(onSplashFinished: () -> Unit) {
 
             // Tagline
             Text(
-                text = "Real-time Currency & Crypto",
+                text = "Currency, Crypto & Metals",
                 fontFamily = SpaceGrotesk,
                 fontWeight = FontWeight.Normal,
                 fontSize = 14.sp,
