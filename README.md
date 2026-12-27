@@ -4,10 +4,10 @@
 
 <h1 align="center">FluxRate</h1>
 <p align="center">
-  A modern, offline-first currency converter for Android built with Jetpack Compose and Material 3.
+  A currency converter for Android that also works without a connection.
 </p>
 <p align="center">
-  Supports <strong>160+ fiat currencies</strong>, <strong>80+ cryptocurrencies</strong>, and <strong>precious metals</strong> (Gold, Silver, Platinum, Palladium) — all in one clean interface.
+  About 170 currencies, more than 120 coins, gold and silver. No ads, no tracking, no account.
 </p>
 
 ---
@@ -15,26 +15,27 @@
 ## Screenshots
 
 <p align="center">
-  <img src="screenshots/dark.png" alt="Dark Mode" width="250"/>
+  <img src="screenshots/dark.png" alt="Converting dollars to rupees, dark theme" width="250"/>
   &nbsp;&nbsp;
-  <img src="screenshots/light.png" alt="Light Mode" width="250"/>
+  <img src="screenshots/light.png" alt="Converting gold to rupees, light theme" width="250"/>
   &nbsp;&nbsp;
-  <img src="screenshots/selector.png" alt="Currency Selector" width="250"/>
+  <img src="screenshots/selector.png" alt="Choosing a currency, with the last used ones at the top" width="250"/>
 </p>
 
-## Features
+## What it does
 
-- **Exchange rates, new every day,** from [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api) with automatic CDN fallback
-- **Offline mode** — the last rates stay on the phone, and the screen always says which day they are from
-- **Custom numpad** — purpose-built calculator-style input (no system keyboard)
-- **Currency search** — quickly filter through 160+ currencies with type badges (Fiat / Crypto / Metal)
-- **Swap currencies** — one-tap swap with smooth rotation animation
-- **Metal weight units** — convert precious metals in Troy oz, Grams, or Kilograms
-- **Number formatting** — International or Indian (lakhs/crores) number system, and tiny amounts are never rounded to zero
-- **Theme support** — System / Light / Dark with neon brutalism aesthetic
-- **Responsive layout** — adapts to any screen size using dynamic `BoxWithConstraints` sizing
-- **Splash screen** — animated brand intro with smooth crossfade transition
-- **Blur effect** — frosted glass background when settings panel is open
+- **Converts while you type,** on its own number pad. Hold the delete key to start again from 0.
+- **Works offline.** The last rates stay on the phone, and the screen always says which day they are from.
+- **New rates every day** from [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api). They are daily rates, not live market prices.
+- **Finds a currency by name, code or country:** "Germany" gives the euro, "Scotland" the pound. What you used last is at the top.
+- **Copies the result** when you tap it, as a plain number that a calculator or a spreadsheet understands.
+- **Swaps the two currencies** with one tap, and remembers the pair and the amount for next time.
+- **Shows big and tiny amounts in full.** One rupee in bitcoin is about 0.0000002, not 0.
+- **Weighs gold and silver** in troy ounces, grams or kilograms.
+- **Groups digits** the international way (1,234,567) or the Indian way (12,34,567).
+- **Light and dark theme,** upright and sideways, with large text and with TalkBack labels.
+
+The only permission it asks for is internet access, to get the rates.
 
 ## Tech Stack
 
@@ -50,12 +51,12 @@
 
 ## API
 
-FluxRate uses the **[fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api)** — a free, open-source currency API that covers fiat, crypto, and metals.
+FluxRate uses the **[fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api)** — a free, open-source feed of currencies, coins and metals that is updated once a day.
 
 - **Primary endpoint:** `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/`
 - **Fallback endpoint:** `https://latest.currency-api.pages.dev/v1/`
 
-The app fetches USD-based rates and currency names, then computes cross-rates on-device.
+The app gets the rates for one US dollar and the names of the currencies, and works out everything else on the phone. Which country uses which currency comes from Android itself.
 
 ## Project Structure
 
@@ -64,11 +65,11 @@ app/src/main/java/com/oss/fluxrate/
 ├── data/
 │   ├── network/        # Retrofit API interfaces & NetworkModule
 │   └── repository/     # RateRepository (fetch, cache, fallback)
-├── domain/             # The maths: converting, rounding, typing (unit tested)
+├── domain/             # Converting, rounding, typing and searching (unit tested)
 ├── ui/
-│   ├── screens/        # ConverterScreen, CurrencySelector, Settings, Splash
+│   ├── screens/        # Converter, currency picker, settings, splash
 │   ├── theme/          # Colors, Typography, Theme
-│   └── util/           # FlagMapper (country flag resources)
+│   └── util/           # FlagMapper (flags and coin logos)
 ├── FluxRateApplication.kt
 └── MainActivity.kt
 ```
